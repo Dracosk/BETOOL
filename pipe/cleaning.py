@@ -79,9 +79,11 @@ def clean_fixtures(raw: pd.DataFrame) -> pd.DataFrame:
 
     kickoff = pd.to_numeric(clean["start_time"], errors="raise")
     # Betano also takes the date from the Unix timestamp without a local offset.
-    clean["start_time"] = pd.to_datetime(kickoff, unit="s").dt.date.astype(
+    kickoff_at_utc = pd.to_datetime(kickoff, unit="s", utc=True)
+    clean["start_time"] = kickoff_at_utc.dt.date.astype(
         pd.ArrowDtype(pa.date32())
     )
+    clean["kickoff_at_utc"] = kickoff_at_utc.dt.as_unit("us")
     for column in ("season_name", "home_team", "away_team"):
         clean[column] = clean[column].astype("string")
 

@@ -50,9 +50,10 @@ async def main():
             df_fixtures.to_parquet(fixtures_path,engine='pyarrow', index=False)
             df_results.to_parquet(matches_path, engine='pyarrow', index=False)
 
-            fixtures_s3_key = upload_to_s3(f'raw/sofascore/fixtures/league_id={league_id}', fixtures_path)
-            if fixtures_s3_key is False:
-                raise RuntimeError(f'Error uploading fixtures for league {league_name}. Skipping.')
+            if not df_fixtures.empty:
+                fixtures_s3_key = upload_to_s3(f'raw/sofascore/fixtures/league_id={league_id}', fixtures_path)
+                if fixtures_s3_key is False:
+                    raise RuntimeError(f'Error uploading fixtures for league {league_name}. Skipping.')
 
             results_s3_key = upload_to_s3(f'raw/sofascore/results/league_id={league_id}', matches_path)
             if results_s3_key is False:
@@ -67,9 +68,10 @@ async def main():
             cleaned_fixtures.to_parquet(clean_fixtures_path, engine='pyarrow', index=False)
             cleaned_results.to_parquet(clean_results_path, engine='pyarrow', index=False)
 
-            cleaned_fixtures_s3_key = upload_to_s3(f'processed/sofascore/fixtures/league_id={league_id}', clean_fixtures_path)
-            if cleaned_fixtures_s3_key is False:
-                raise RuntimeError(f'Error uploading cleaned fixtures for league {league_name}. Skipping.')
+            if not cleaned_fixtures.empty:
+                cleaned_fixtures_s3_key = upload_to_s3(f'processed/sofascore/fixtures/league_id={league_id}', clean_fixtures_path)
+                if cleaned_fixtures_s3_key is False:
+                    raise RuntimeError(f'Error uploading cleaned fixtures for league {league_name}. Skipping.')
             
             cleaned_results_s3_key = upload_to_s3(f'processed/sofascore/results/league_id={league_id}', clean_results_path)
             if cleaned_results_s3_key is False:

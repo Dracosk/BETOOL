@@ -12,7 +12,7 @@ def upload_to_s3(folder, archive_name):
     try:
         s3 = boto3.client('s3')
         s3.upload_file(str(local_path),NOMBRE_DEL_BUCKET, key)
-        print(f"Uploading {archive_name} to bucket{NOMBRE_DEL_BUCKET}")
+        print(f"Uploading {archive_name} to bucket {NOMBRE_DEL_BUCKET}")
         
     except Exception as e:
         print(f"Error for connecting or uploading {e}")
@@ -36,6 +36,6 @@ def hash_get(route, lt_hash):
             return True
         return print(f"Error for connecting or uploading {e}")
 
-    
+  
 
     

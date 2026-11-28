@@ -106,9 +106,9 @@ for league_name, (league_id, league_url) in leagues.items():
 
         archive_path = output_dir / f'{league_name}_odds_{run_id}.parquet'
         df.to_parquet(archive_path, engine='pyarrow', index=False)
-        #s3_key = s3.upload_to_s3('processed/betano/odds', archive_path)
-        #if s3_key is False:
-            #raise RuntimeError(f'Error uploading odds for {league_name}.')
+        s3_key = s3.upload_to_s3('processed/betano/odds', archive_path)
+        if s3_key is False:
+            raise RuntimeError(f'Error uploading odds for {league_name}.')
         time.sleep(random.uniform(3, 4))
     except Exception as e:
         print(f"Error processing league {league_name}: {e}")
