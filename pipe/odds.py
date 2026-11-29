@@ -101,8 +101,10 @@ for league_name, (league_id, league_url) in leagues.items():
             _make_game_id(ids_to_names[home_id], ids_to_names[away_id], match_date)
             for home_id, away_id, match_date in zip(df['Home_id'], df['Away_id'], df['date'])
         ], dtype='string')
+        df['run_id'] = pd.Series(run_id, index=df.index, dtype='string')
         df = df[['game_id', 'date', 'market', 'bet_name', 'odd', 'Timestamp',
-                 'home_betano_id', 'away_betano_id']]
+                 'home_betano_id', 'away_betano_id', 'event_id', 'kickoff_at_utc',
+                 'extracted_at_utc', 'run_id']]
 
         archive_path = output_dir / f'{league_name}_odds_{run_id}.parquet'
         df.to_parquet(archive_path, engine='pyarrow', index=False)

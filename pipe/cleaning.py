@@ -94,7 +94,6 @@ def clean_fixtures(raw: pd.DataFrame) -> pd.DataFrame:
         )
     ]
     clean.insert(0, "game_id", pd.array(game_ids, dtype="string"))
-    clean = clean.drop(columns="match_id")
 
     clean["run_id"] = run_metadata["run_id"].astype("string")
     clean["extracted_at_utc"] = pd.to_datetime(

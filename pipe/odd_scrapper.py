@@ -11,7 +11,16 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 MARKET_TABS = ('popular', 'statistics', 'goals', 'handicap', 'cornerkicks', 'cards')
 PLAYER_MARKET_TYPES = {'PSCR', 'PTRC'}
 ODDS_COLUMNS = ['Home', 'Away', 'date', 'market', 'bet_name', 'odd', 'Timestamp',
-                'home_betano_id', 'away_betano_id']
+                'home_betano_id', 'away_betano_id', 'event_id', 'kickoff_at_utc',
+                'extracted_at_utc']
+
+
+def _odds_frame(rows, event_id=None, kickoff_at_utc=pd.NaT, extracted_at_utc=pd.NaT):
+    frame = pd.DataFrame(rows, columns=ODDS_COLUMNS)
+    frame['event_id'] = pd.Series(event_id, index=frame.index, dtype='Int64')
+    frame['kickoff_at_utc'] = pd.Series(kickoff_at_utc, index=frame.index, dtype='datetime64[us, UTC]')
+    frame['extracted_at_utc'] = pd.Series(extracted_at_utc, index=frame.index, dtype='datetime64[us, UTC]')
+    return frame
 
 def betano_extract(url_name):
     """
@@ -161,13 +170,14 @@ def bet_finder(match_url):
     data = betano_extract(match_url).get('data', {})
     event = data.get('event')
     if not event:
-        return pd.DataFrame(columns=ODDS_COLUMNS)
+        return _odds_frame([])
 
     timestamp = dt.now()
     home_team, away_team = event['participants'][:2]
     home = strip_accents(home_team['name'].lower().strip())
     away = strip_accents(away_team['name'].lower().strip())
-    match_date = pd.to_datetime(event['startTime'], unit='ms').date()
+    kickoff_at_utc = pd.to_datetime(event['startTime'], unit='ms', utc=True)
+    match_date = kickoff_at_utc.date()
     full_list = []
     seen_selections = set()
 
@@ -206,7 +216,8 @@ def bet_finder(match_url):
                 'Timestamp': timestamp
             }
             full_list.append(match)
-    return pd.DataFrame(full_list, columns=ODDS_COLUMNS)
+    extracted_at_utc = pd.Timestamp.now(tz='UTC').as_unit('us')
+    return _odds_frame(full_list, event.get('id'), kickoff_at_utc, extracted_at_utc)
         
 
 def main(league_url):
@@ -226,7 +237,7 @@ def main(league_url):
         df_match = bet_finder(match)
         df_list.append(df_match)
     if not df_list:
-        return pd.DataFrame(columns=ODDS_COLUMNS)
+        return _odds_frame([])
     conection = pd.concat(df_list, ignore_index=True)
     return conection
     
