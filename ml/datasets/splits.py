@@ -1,9 +1,5 @@
-"""Chronological cohorts and reconstructed label availability."""
-
 from collections.abc import Mapping
-
 import pandas as pd
-
 from ml.datasets.identity import MATCH_KEY, _utc, historical_result_delay
 
 
@@ -57,7 +53,13 @@ def fit_cohort(
     targets: pd.DataFrame, *, block: str, fit_at_utc,
     historical_result_delay_hours: int, objective: str | None = None,
 ) -> pd.DataFrame:
-    """Select labels usable at the actual fit cut of a train/dev block."""
+    """Select reconstructed fit labels using an assumed historical delay.
+
+    A future verifiable fit must resolve versions available at its fit cut
+    before building labels.
+    """
+    if "mode" not in targets or not targets["mode"].eq("reconstructed").fillna(False).all():
+        raise ValueError("fit labels require explicit mode=reconstructed on every row")
     if block not in BLOCKS[:-1]:
         raise ValueError("only train, validation and calibration may supply fit labels")
     limit = _utc(fit_at_utc, "fit_at_utc") - historical_result_delay(historical_result_delay_hours)

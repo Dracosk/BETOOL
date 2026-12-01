@@ -1,11 +1,8 @@
-"""Build and record the local SofaScore reconstruction from migrated snapshots."""
-
 import argparse
 import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-
 import pandas as pd
 import pyarrow
 

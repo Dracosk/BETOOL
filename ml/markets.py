@@ -1,5 +1,3 @@
-"""Minimal Betano reference registry for regulation-time goal selections."""
-
 from ml.targets import (
     DEFAULT_GOAL_LINES, DOUBLE_CHANCE, GOAL_COUNTS, goal_line_column, normalize_goal_lines,
 )

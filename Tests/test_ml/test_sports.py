@@ -66,15 +66,41 @@ class SplitTests(unittest.TestCase):
             chronological_targets(representations, BOUNDARIES)
 
     def test_labels_at_adjustment_exclude_boundary_and_reserved_test(self):
-        results = finished(
-            "2026-01-29T12:00Z", "2026-01-29T12:00:00.000001Z",
-            "2026-01-29T11:59:59.999999Z", "2026-04-05T12:00Z",
+        fit_at = pd.Timestamp("2026-01-31T12:00Z")
+        for hours in (24, 48, 72):
+            with self.subTest(hours=hours):
+                limit = fit_at - pd.Timedelta(hours=hours)
+                tick = pd.Timedelta(microseconds=1)
+                results = finished(limit, limit + tick, limit - tick, "2026-04-05T12:00Z")
+                targets = chronological_targets(results, BOUNDARIES).assign(mode="reconstructed")
+                options = {"fit_at_utc": fit_at, "historical_result_delay_hours": hours}
+                selected = fit_cohort(targets, block="train", **options)
+                pd.testing.assert_frame_equal(selected, targets.iloc[[2]])
+                with self.assertRaisesRegex(ValueError, "only train, validation and calibration"):
+                    fit_cohort(targets, block="test", **options)
+
+    def test_fit_rejects_late_and_unknown_verifiable_results(self):
+        fit_at = pd.Timestamp("2025-07-11T00:00Z")
+        targets = finished("2025-07-02T00:00Z", "2025-07-03T00:00Z").assign(
+            match_id=[80, 81], block="train", mode="verifiable",
+            available_at_utc=[pd.Timestamp("2025-07-13T00:00Z"), pd.NaT],
         )
-        options = {"fit_at_utc": "2026-01-31T12:00Z", "historical_result_delay_hours": 48}
-        targets = chronological_targets(results, BOUNDARIES)
-        self.assertEqual(fit_cohort(targets, block="train", **options)["match_id"].tolist(), [3])
-        with self.assertRaisesRegex(ValueError, "fit labels"):
-            fit_cohort(targets, block="test", **options)
+        for cohort in (targets, targets.iloc[[0]], targets.iloc[[1]]):
+            with self.subTest(matches=cohort["match_id"].tolist()):
+                with self.assertRaisesRegex(ValueError, "mode=reconstructed"):
+                    fit_cohort(cohort, block="train", fit_at_utc=fit_at,
+                               historical_result_delay_hours=48)
+
+    def test_fit_requires_explicit_reconstructed_mode_on_every_row(self):
+        targets = finished("2026-01-03T00:00Z", "2026-04-05T12:00Z")
+        targets = chronological_targets(targets, BOUNDARIES)
+        for modes in (None, ["reconstructed", "verifiable"], ["reconstructed", pd.NA],
+                      ["reconstructed", "unknown"]):
+            with self.subTest(modes=modes):
+                cohort = targets if modes is None else targets.assign(mode=pd.array(modes, dtype="string"))
+                with self.assertRaisesRegex(ValueError, "mode=reconstructed"):
+                    fit_cohort(cohort, block="train", fit_at_utc="2026-02-01T00:00Z",
+                               historical_result_delay_hours=48)
 
     def test_fixed_target_sensitivity_and_future_invariance(self):
         results = finished(
@@ -99,7 +125,7 @@ class SplitTests(unittest.TestCase):
         self.assertTrue(targets.iloc[0]["eligible_shots_on_target"])
         self.assertFalse(targets.iloc[0]["eligible_corners"])
         self.assertEqual(len(fit_cohort(
-            targets, block="train", fit_at_utc="2026-02-01T00:00Z",
+            targets.assign(mode="reconstructed"), block="train", fit_at_utc="2026-02-01T00:00Z",
             historical_result_delay_hours=48, objective="goals",
         )), 1)
 
@@ -115,6 +141,23 @@ def zero_example(token):
 
 
 class ZeroTests(unittest.TestCase):
+    def test_duplicate_index_does_not_transfer_tokens_between_matches(self):
+        rows = pd.DataFrame([
+            zero_example("red_cards"),
+            zero_example(""),
+            zero_example("red_cards_away"),
+            zero_example(pd.NA),
+        ]).assign(match_id=[82, 83, 84, 85])
+        expected, expected_report = prepare_result_stats(rows)
+        duplicate_rows = rows.set_axis(pd.Index([4, 4, 2, 4], name="original"))
+        original = duplicate_rows.copy(deep=True)
+        actual, report = prepare_result_stats(duplicate_rows)
+        self.assertEqual(actual["red_cards_home"].isna().tolist(), [True, False, False, True])
+        self.assertEqual(actual["red_cards_away"].isna().tolist(), [True, False, True, True])
+        pd.testing.assert_frame_equal(actual, expected.set_axis(duplicate_rows.index))
+        pd.testing.assert_frame_equal(duplicate_rows, original)
+        self.assertEqual(report, expected_report)
+
     def test_bilateral_and_side_tokens_preserve_only_independent_evidence(self):
         rows = pd.DataFrame([
             zero_example("red_cards,blocked_shots,errors_lead_to_a_goal_away"),

@@ -12,7 +12,7 @@ from ml.targets import goal_targets
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DATASET_VERSION = "d5ce2b536a2affbdb7035b6a2d0e3127b0a2d450d93e2a6eb3a72b771a3d1bf9"
+DATASET_VERSION = "48e0b104b9a5e85245f9830c108c100506e808768f658dfe8ca096a1b95d1b12"
 
 
 def make_scores(home, away):

@@ -1,11 +1,7 @@
-"""Identity and observation times for local v2 sports data."""
-
 from datetime import date, datetime
 from numbers import Integral
 from re import fullmatch
-
 import pandas as pd
-
 from pipe.cleaning import clean_fixtures
 
 

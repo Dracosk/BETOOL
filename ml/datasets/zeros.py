@@ -1,7 +1,4 @@
-"""Prepare a finished result's statistics for temporal use."""
-
 import pandas as pd
-
 from pipe.cleaning import SIDES, ZERO_IF_BOTH_MISSING
 
 
@@ -11,6 +8,9 @@ IMPUTABLE = (*ZERO_IF_BOTH_MISSING, "blocked_shots", *CHANCES, "errors_lead_to_a
 
 def prepare_result_stats(results: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Mask retrospective or ambiguous zeros using only independent match evidence."""
+    original_index = results.index
+    # The exploded token index must identify one row, even with duplicate input labels.
+    results = results.reset_index(drop=True)
     prepared = results.drop(columns="imputed_zero_stats").copy()
     tokens = results["imputed_zero_stats"].astype("string")
     unknown = tokens.isna()
@@ -65,4 +65,5 @@ def prepare_result_stats(results: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
                 masked[column] = int(hide.sum())
             if keep.any():
                 supported[column] = int(keep.sum())
+    prepared.index = original_index
     return prepared, {"masked_by_column": masked, "supported_by_column": supported}
