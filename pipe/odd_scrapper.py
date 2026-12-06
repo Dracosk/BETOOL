@@ -5,9 +5,43 @@ import json
 import time
 from datetime import datetime as dt
 
+BETANO_BASE = "https://www.betanosports.com"
+
+
+def _api_url(url_name):
+    """ Devuelve el endpoint JSON (/api/...) equivalente a una URL publica de Betano. """
+    if url_name.startswith(BETANO_BASE + "/api/"):
+        return url_name
+    if url_name.startswith(BETANO_BASE + "/"):
+        return BETANO_BASE + "/api/" + url_name[len(BETANO_BASE) + 1:]
+    return url_name
+
+
+def _api_extract(url_name):
+    """ Pide el JSON oficial de Betano. Devuelve None si no esta disponible. """
+    try:
+        response = requests.get(
+            _api_url(url_name),
+            impersonate="chrome120",
+            verify=False,
+            timeout=30,
+            headers={"accept": "application/json"},
+        )
+    except Exception:
+        return None
+    if response.status_code != 200:
+        return None
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    return payload if isinstance(payload, dict) and "data" in payload else None
+
+
 def betano_extract(url_name):
     """
-    This fuction extract the html from betano to a pure JSON object, I recommend using it in the league url to scrapp all urls from matches later
+    This fuction extract the data from betano to a pure JSON object, I recommend using it in the league url to scrapp all urls from matches later.
+    It first tries the official JSON API (/api/...) and falls back to parsing the legacy HTML.
     
     Args:
         url_name(str): an url from betano ideally a league url from football/competitions/league
@@ -15,6 +49,10 @@ def betano_extract(url_name):
     Returns:
         loader(JSON): A JSON object to be cleaned
     """
+    api_payload = _api_extract(url_name)
+    if api_payload is not None:
+        return api_payload
+
     loader = {}
     for intento in range(3):
         time.sleep(intento * 2)
