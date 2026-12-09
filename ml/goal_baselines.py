@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 from scipy.sparse import csr_matrix
-from scipy.special import gammaln
+from scipy.special import gammaln, i0e
 from scipy.stats import poisson, skellam
 
 from ml.targets import DEFAULT_GOAL_LINES, DOUBLE_CHANCE, goal_line_column, normalize_goal_lines
@@ -60,14 +60,67 @@ def _rates(home, away):
     return home, away
 
 
+def _poisson_win(winner, loser):
+    probability = np.array(skellam.cdf(-1, loser, winner), copy=True)
+    # The 1–0 cell is a lower bound. Recompute rare tails with a
+    # representable lower bound to avoid loss in the Skellam evaluation.
+    lower = np.exp(np.log(winner) - winner - loser)
+    retry = (probability < lower) | ((lower > 0) & (probability < 1e-12))
+    for index in zip(*np.nonzero(np.atleast_1d(retry))):
+        index = index if probability.ndim else ()
+        h, a = float(winner[index]), float(loser[index])
+        mass = -np.inf
+        k = 1
+        while True:
+            term = poisson.logpmf(k, h) + poisson.logcdf(k - 1, a)
+            mass = np.logaddexp(mass, term)
+            # Upper bound on the ratio of consecutive terms, decreasing in k.
+            ratio = (h / (k + 1)) * (1 + a / k)
+            if ratio < 1 and (ratio == 0 or (
+                np.isfinite(mass) and term + np.log(ratio) - np.log1p(-ratio)
+                <= mass + np.log(2e-15)
+            )):
+                break
+            k += 1
+        probability[index] = np.exp(mass)
+    return probability
+
+
+def _stable_complements(first, second):
+    small = first <= second
+    return np.where(small, first, 1 - second), np.where(small, 1 - first, second)
+
+
 def poisson_events(home, away, lines=DEFAULT_GOAL_LINES):
-    home, away = _rates(home, away)
-    result = [skellam.sf(0, home, away), skellam.pmf(0, home, away), skellam.cdf(-1, home, away)]
-    if not np.isfinite(result).all() or not np.allclose(sum(result), 1, atol=1e-10, rtol=0):
+    home, away = np.broadcast_arrays(*_rates(home, away))
+    # Scaled Bessel form of the Skellam mass at zero avoids cancellation and
+    # retains the draw mass even for highly asymmetric rates.
+    root_home, root_away = np.sqrt(home), np.sqrt(away)
+    draw = np.exp(-np.square(root_home - root_away)) * i0e(2 * (root_home * root_away))
+    result = dict(zip(RESULT_CLASSES, (
+        _poisson_win(home, away), draw, _poisson_win(away, home),
+    )))
+    if not np.allclose(sum(result.values()), 1, atol=1e-10, rtol=0):
         raise ValueError("invalid Poisson 1X2 probabilities")
-    means = {"home": home, "away": away, "match": home + away}
-    return _events(result, np.expm1(-home) * np.expm1(-away),
-                   lambda side, k: poisson.cdf(k, means[side]), lines)
+    events = {}
+    for label, classes in DOUBLE_CHANCE.items():
+        other = next(outcome for outcome in RESULT_CLASSES if outcome not in classes)
+        events[f"result_{other}"], events[f"double_chance_{label}"] = _stable_complements(
+            result[other], sum(result[outcome] for outcome in classes),
+        )
+    home_scores = -np.expm1(-home)
+    events["btts_yes"], events["btts_no"] = _stable_complements(
+        home_scores * (-np.expm1(-away)), np.exp(-home) + home_scores * np.exp(-away),
+    )
+    lines = normalize_goal_lines(lines)
+    for side, mean in (("match", home + away), ("home", home), ("away", away)):
+        for line in lines:
+            under, over = _stable_complements(poisson.cdf(int(line), mean), poisson.sf(int(line), mean))
+            events[goal_line_column(side, "under", line)] = under
+            events[goal_line_column(side, "over", line)] = over
+    if any(not np.isfinite(p).all() or ((p < 0) | (p > 1)).any() for p in events.values()):
+        raise ValueError("invalid Poisson event probabilities")
+    return {name: probability[()] for name, probability in events.items()}
 
 
 def poisson_log_score(goals_home, goals_away, home, away):

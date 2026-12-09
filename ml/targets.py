@@ -1,11 +1,7 @@
-"""Sporting labels from the two regulation-time scores of each match."""
-
 from decimal import Decimal, InvalidOperation
 from math import isfinite
 from numbers import Integral, Real
-
 import pandas as pd
-
 from ml.datasets.identity import MATCH_KEY
 
 
